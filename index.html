@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo Sob Medida | Crie seu jogo de cartas para imprimir</title>
+<meta name="description" content="Descreva uma ideia ou envie o manual de um jogo. A IA recria o jogo com cartas e regras para imprimir em casa, com marcas de corte e molde de caixa. Uso pessoal e não comercial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+/* Layout: hero escuro com leque de cartas, depois um fluxo em etapas (criar, revisar em abas, imprimir). */
+:root {
+  --bg: #eef3f1; --surface: #ffffff; --ink: #11231f; --muted: #52645f; --line: #d3dedb;
+  --accent: #e8472a; --accent-ink: #ffffff; --teal: #0f766e; --hl: #ffd166; --warn-bg: #fff3e0;
+  --hero: #11231f; --hero-ink: #f3f7f5;
+  --display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1816; --surface: #16231f; --ink: #eaf2ef; --muted: #98aba5; --line: #27373a;
+    --accent: #ff7a59; --accent-ink: #1a0b06; --teal: #4fd1c5; --warn-bg: #2b2217; --hero: #0a1311; --hero-ink: #f3f7f5;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.55; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.015em; }
+h2 { font-size: 1.35rem; font-weight: 800; } h3 { font-size: 1.05rem; font-weight: 800; }
+p { margin: 0; }
+.wrap { max-width: 940px; margin: 0 auto; padding: 0 16px; }
+.main { display: grid; gap: 20px; padding: 24px 16px 56px; max-width: 940px; margin: 0 auto; }
+
+.hero { background: var(--hero); color: var(--hero-ink); }
+.hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 24px; align-items: center; padding-top: 34px; padding-bottom: 38px; }
+.brand { font-family: var(--display); font-weight: 800; font-size: 1rem; letter-spacing: .02em; color: var(--hl); margin-bottom: 14px; }
+.hero h1 { font-size: clamp(2rem, 5.5vw, 3.2rem); line-height: 1.04; font-weight: 800; }
+.hero h1 span { color: var(--hl); }
+.hero p.lede { margin-top: 14px; color: #c5d3ce; max-width: 46ch; font-size: 1.05rem; }
+.hero .steps3 { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; color: #c5d3ce; font-size: .92rem; }
+.hero .steps3 b { color: var(--hl); }
+.fan { position: relative; height: 220px; display: flex; justify-content: center; align-items: center; }
+.fancard { position: absolute; width: 112px; transform: rotate(var(--r)) translateY(0); transform-origin: 50% 120%; box-shadow: 0 8px 20px rgb(0 0 0 / .35); }
+.fancard:nth-child(1) { left: 6%; } .fancard:nth-child(2) { left: 28%; } .fancard:nth-child(3) { left: 50%; } .fancard:nth-child(4) { left: 72%; }
+
+.notice { background: var(--warn-bg); border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; font-size: .93rem; }
+.notice b { color: var(--accent); }
+
+.stepper { display: flex; gap: 6px; flex-wrap: wrap; }
+.step { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 700; font-size: .9rem; }
+.step i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); font-size: .8rem; }
+.step[data-state="on"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } .step[data-state="on"] i { background: var(--hl); color: #11231f; }
+.step[data-state="done"] { color: var(--ink); border-color: var(--teal); } .step[data-state="done"] i { background: var(--teal); color: #fff; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 16px; }
+.sub { color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; width: fit-content; max-width: 100%; }
+.seg button { font: inherit; font-weight: 700; background: transparent; color: var(--muted); border: 0; padding: 10px 18px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+label.lbl { font-weight: 700; font-size: .92rem; display: block; margin-bottom: 5px; }
+textarea, select, input[type=text], input[type=number] { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+textarea { min-height: 150px; resize: vertical; }
+.row2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.drop { border: 2px dashed var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 4px; justify-items: start; cursor: pointer; position: relative; background: var(--bg); transition: border-color .15s; }
+.drop:hover, .drop.over { border-color: var(--accent); }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop strong { font-size: 1rem; } .drop span { color: var(--muted); font-size: .9rem; }
+.hint { color: var(--muted); font-size: .88rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ex { font: inherit; font-size: .85rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.ex:hover { border-color: var(--accent); background: var(--warn-bg); }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: .92rem; color: var(--muted); }
+.chk input { margin-top: 4px; }
+.btn { font: inherit; font-weight: 700; border-radius: 10px; padding: 11px 20px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 1.05rem; padding: 13px 26px; }
+.btn:hover:not(:disabled) { filter: brightness(1.06); } .btn:disabled { opacity: .5; cursor: not-allowed; }
+.seg button:focus-visible, .btn:focus-visible, .ex:focus-visible, .tabs button:focus-visible, .drop:focus-within, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.err { background: color-mix(in srgb, #d63031 14%, var(--surface)); border: 1px solid #d63031; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
+.status { display: flex; gap: 12px; align-items: center; background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+.spin { width: 20px; height: 20px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: sp .8s linear infinite; flex: none; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+
+.ready { background: var(--teal); color: #fff; border-radius: 14px; padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.ready span { opacity: .9; } .ready .btn { border-color: #fff; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 2px solid var(--line); scroll-margin-top: 8px; }
+.tabs button { font: inherit; font-weight: 700; color: var(--muted); background: transparent; border: 0; padding: 10px 16px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-size: .82rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
+.chip.hot { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.rules { display: grid; gap: 18px 28px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.rules h3 { color: var(--accent); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
+.rules ol, .rules ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.rules section { display: grid; gap: 4px; align-content: start; }
+.group { display: grid; gap: 8px; }
+.group h3 { display: flex; align-items: center; gap: 8px; }
+.group h3 small { font-family: var(--body); font-weight: 400; color: var(--muted); }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.pc { width: 112px; aspect-ratio: 63 / 88; border: 2.5px solid var(--c); border-radius: 9px; background: #fff; color: #1d2430; padding: 5px; display: flex; flex-direction: column; position: relative; }
+.pc .band { background: var(--c); color: #fff; border-radius: 99px; height: 16px; padding: 0 6px; font-size: 7px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.pc .mid { flex: 1; display: grid; place-content: center; text-align: center; padding: 0 3px; gap: 2px; }
+.pc .val { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; color: var(--c); }
+.pc .ttl { font-weight: 800; font-size: 12px; line-height: 1.1; }
+.pc .txt { font-size: 7.5px; line-height: 1.2; color: #5b6776; }
+.pc .n { position: absolute; right: -6px; top: -8px; background: var(--ink); color: var(--bg); font-size: 10px; font-weight: 800; border-radius: 99px; padding: 1px 7px; }
+.tokens { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk { min-width: 64px; padding: 8px 10px; border-radius: 10px; color: #fff; font-weight: 700; font-size: .8rem; text-align: center; background: var(--c); }
+code { background: var(--bg); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: .88em; }
+footer { max-width: 940px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: .88rem; text-align: center; }
+[hidden] { display: none !important; }
+@media (max-width: 700px) { .hero .wrap { grid-template-columns: 1fr; } .fan { height: 190px; } .fancard { width: 92px; } .card { padding: 16px; } .btn.primary { width: 100%; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="brand">Jogo Sob Medida</div>
+      <h1>Transforme uma ideia em um <span>jogo de cartas</span> para imprimir.</h1>
+      <p class="lede">Envie o manual de um jogo ou descreva o que você imagina. A IA recria o jogo, você escolhe quantas cartas quer e baixa tudo pronto, com marcas de corte e molde da caixa.</p>
+      <div class="steps3"><span><b>1</b> Envie ou descreva</span><span><b>2</b> Revise o jogo</span><span><b>3</b> Imprima e recorte</span></div>
+    </div>
+    <div class="fan" id="fan" aria-hidden="true"></div>
+  </div>
+</header>
+
+<main class="main">
+  <div class="notice" role="note"><b>Uso pessoal e não comercial.</b> Os arquivos gerados servem para brincar em casa, na escola ou entre amigos. Não podem ser vendidos, alugados nem usados para qualquer fim lucrativo. A IA reaproveita as mecânicas do jogo original e reescreve regras, nomes e cartas com palavras próprias, sem copiar textos, artes ou marcas.</div>
+
+  <nav class="stepper" aria-label="Etapas">
+    <div class="step"><i>1</i>Criar</div><div class="step"><i>2</i>Revisar</div><div class="step"><i>3</i>Imprimir</div>
+  </nav>
+
+  <section class="card" id="inputCard" aria-labelledby="t1">
+    <h2 id="t1">De onde vem o jogo?</h2>
+    <div class="seg" role="group" aria-label="Origem do jogo">
+      <button type="button" id="modeFile" aria-pressed="true">Tenho o manual</button>
+      <button type="button" id="modeText" aria-pressed="false">Vou descrever</button>
+    </div>
+
+    <div id="fileBox">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".pdf,.txt,application/pdf,text/plain">
+        <strong id="fileName">Escolher PDF do manual</strong>
+        <span id="fileInfo">Arraste o arquivo aqui ou clique. Aceita PDF e TXT.</span>
+      </label>
+      <p class="hint" style="margin-top:8px">O arquivo é lido no seu navegador. Só o texto é enviado à IA.</p>
+    </div>
+
+    <div>
+      <label class="lbl" for="desc" id="descLbl">Quer acrescentar algo? (opcional)</label>
+      <textarea id="desc"></textarea>
+      <p class="hint" id="descHint" style="margin-top:6px"></p>
+    </div>
+    <div>
+      <div class="hint" style="margin-bottom:6px">Sem ideia? Experimente um exemplo:</div>
+      <div class="chips">
+        <button type="button" class="ex" data-example="Um jogo em que o jogador imita sons e os outros adivinham. As cartas têm grupos como sons irritantes (bebê chorando), sons da natureza e sons da cidade.">Adivinhar sons</button>
+        <button type="button" class="ex" data-example="Um jogo cooperativo em que a família monta uma receita absurda antes de o tempo acabar, usando cartas de ingredientes e de imprevistos.">Receita absurda</button>
+        <button type="button" class="ex" data-example="Um jogo de blefe para 4 a 8 pessoas, em que cada um recebe uma profissão secreta e os outros tentam descobrir fazendo perguntas.">Profissão secreta</button>
+        <button type="button" class="ex" data-example="Um jogo parecido com Uno, mas com tema de animais e cartas de ação engraçadas.">Parecido com Uno</button>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div>
+        <label class="lbl" for="size">Tamanho das cartas</label>
+        <select id="size"></select>
+      </div>
+      <div>
+        <label class="lbl" for="paper">Papel</label>
+        <select id="paper">
+          <option value="a4">A4 (210 × 297 mm)</option>
+          <option value="letter">Carta (216 × 279 mm)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div>
+        <label class="lbl" for="cntMode">Quantidade de cartas</label>
+        <select id="cntMode">
+          <option value="ai">Deixar a IA sugerir</option>
+          <option value="fixed">Escolher a quantidade</option>
+        </select>
+      </div>
+      <div id="cntBox" hidden>
+        <label class="lbl" for="cnt">Total de cartas impressas</label>
+        <input type="number" id="cnt" min="8" max="150" value="40">
+      </div>
+    </div>
+    <div class="chips" aria-label="Atalhos de quantidade">
+      <span class="hint">Atalhos:</span>
+      <button type="button" class="ex" data-count="24">24 (rápido)</button>
+      <button type="button" class="ex" data-count="40">40</button>
+      <button type="button" class="ex" data-count="54">54</button>
+      <button type="button" class="ex" data-count="80">80 (completo)</button>
+    </div>
+    <p class="hint" id="cntHint"></p>
+    <label class="chk"><input type="checkbox" id="chatMode"> Prefiro copiar o pedido e colar no ChatGPT, Gemini ou Claude (sem usar a IA do site)</label>
+
+    <div class="actions">
+      <button class="btn primary" id="go" type="button">Criar jogo</button>
+      <span class="hint">Leva de 20 segundos a 2 minutos.</span>
+    </div>
+    <div id="status" class="status" hidden role="status" aria-live="polite"><div class="spin" aria-hidden="true"></div><div id="statusTxt"></div></div>
+    <div id="err" class="err" hidden role="alert"></div>
+    <div id="manual" hidden style="display:grid;gap:10px">
+      <h3>Modo chat</h3>
+      <p class="hint">1) Copie o pedido. 2) Cole no chat da IA e envie. 3) Copie a resposta (JSON) e cole abaixo.</p>
+      <label class="lbl" for="mPrompt">Pedido</label>
+      <textarea id="mPrompt" readonly style="min-height:110px"></textarea>
+      <div class="actions"><button class="btn" id="mCopy" type="button">Copiar pedido</button><span class="hint" id="mCopyMsg" role="status"></span></div>
+      <label class="lbl" for="mAnswer">Resposta da IA</label>
+      <textarea id="mAnswer" style="min-height:110px" placeholder="Cole aqui o JSON que a IA devolveu."></textarea>
+      <div class="actions"><button class="btn primary" id="mUse" type="button" style="font-size:1rem;padding:11px 20px">Usar resposta</button></div>
+    </div>
+  </section>
+
+  <div id="result" hidden style="display:grid;gap:20px"></div>
+</main>
+<footer><p><b>Uso pessoal e não comercial.</b> Jogos gerados por IA como inspiração; nomes de jogos citados pertencem aos seus donos. A IA pode errar: confira as regras antes de imprimir.</p></footer>
+
+<script>
+
+"use strict";
+/* ============================ utilidades ============================ */
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+const clean = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const list = (a, n, m) => (Array.isArray(a) ? a : []).slice(0, n).map((s) => clean(s, m)).filter(Boolean);
+
+const PALETTE = ["#D1495B", "#00798C", "#C77D0A", "#3E8E41", "#6A4C93", "#1D6FA5", "#D35D9E", "#B5532B"];
+const KINDS = ["circle", "square", "triangle", "diamond", "star", "hexagon", "cross", "pentagon"];
+const CARD_SIZES = {
+  standard: { label: "Padrão · 63 × 88 mm (baralho)", w: 63, h: 88 },
+  square: { label: "Quadrada · 70 × 70 mm", w: 70, h: 70 },
+  mini: { label: "Mini · 45 × 63 mm", w: 45, h: 63 },
+};
+const PAPERS = { a4: { w: 210, h: 297 }, letter: { w: 215.9, h: 279.4 } };
+
+function polyFor(kind, r) {
+  const reg = (n) => Array.from({ length: n }, (_, i) => { const a = ((-90 + (360 / n) * i) * Math.PI) / 180; return [r * Math.cos(a), r * Math.sin(a)]; });
+  switch (kind) {
+    case "square": return [[-r*.85,-r*.85],[r*.85,-r*.85],[r*.85,r*.85],[-r*.85,r*.85]];
+    case "triangle": return [[0,-r],[r*.95,r*.75],[-r*.95,r*.75]];
+    case "diamond": return [[0,-r],[r*.8,0],[0,r],[-r*.8,0]];
+    case "hexagon": return reg(6);
+    case "pentagon": return reg(5);
+    case "star": return Array.from({ length: 10 }, (_, i) => { const a = ((-90 + 36 * i) * Math.PI) / 180; const rad = i % 2 ? r * .45 : r; return [rad * Math.cos(a), rad * Math.sin(a)]; });
+    case "cross": { const t = r * .35; return [[-t,-r],[t,-r],[t,-t],[r,-t],[r,t],[t,t],[t,r],[-t,r],[-t,t],[-r,t],[-r,-t],[-t,-t]]; }
+    default: return null;
+  }
+}
+function shapePath(kind, r) {
+  const p = polyFor(kind, r);
+  if (!p) return `M ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 Z`;
+  return "M " + p.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(" L ") + " Z";
+}
+function shapeSvg(kind, size, color) {
+  const r = size / 2, p = polyFor(kind, r);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size);
+  svg.setAttribute("viewBox", `${-r} ${-r} ${size} ${size}`); svg.setAttribute("aria-hidden", "true");
+  svg.style.flex = "none";
+  const s = p ? document.createElementNS(ns, "polygon") : document.createElementNS(ns, "circle");
+  if (p) s.setAttribute("points", p.map((q) => q.join(",")).join(" ")); else s.setAttribute("r", r);
+  s.setAttribute("fill", color);
+  svg.append(s);
+  return svg;
+}
+
+/* ============================ estado e UI ============================ */
+let mode = "file";
+let pdfData = null;   // { text, images: Blob[] , name }
+let game = null;
+let busy = false;
+
+for (const [k, v] of Object.entries(CARD_SIZES)) $("size").append(el("option", { value: k }, v.label));
+
+function setMode(m) {
+  mode = m;
+  $("modeFile").setAttribute("aria-pressed", m === "file");
+  $("modeText").setAttribute("aria-pressed", m === "text");
+  $("fileBox").hidden = m !== "file";
+  if (m === "file") {
+    $("descLbl").textContent = "Quer acrescentar algo? (opcional)";
+    $("desc").placeholder = "Ex.: mantenha as regras originais, mas com tema de animais da fazenda.";
+    $("descHint").textContent = "Também dá para colar aqui o texto das regras.";
+    $("desc").style.minHeight = "110px";
+  } else {
+    $("descLbl").textContent = "Descreva o jogo que você quer";
+    $("desc").placeholder = "Ex.: quero um jogo parecido com Imagem & Ação, mas em que o jogador imita sons e os outros adivinham. As cartas têm grupos como “sons irritantes” (bebê chorando) e “sons da natureza”.";
+    $("descHint").textContent = "Pode citar jogos existentes em que a IA deve se basear. Quanto mais detalhe, melhor.";
+    $("desc").style.minHeight = "170px";
+  }
+}
+$("modeFile").onclick = () => setMode("file");
+$("modeText").onclick = () => setMode("text");
+setMode("file");
+
+function showErr(msg) { $("err").hidden = !msg; $("err").textContent = msg || ""; }
+function setStatus(msg) { $("status").hidden = !msg; $("statusTxt").textContent = msg || ""; }
+function lock(b) { busy = b; $("go").disabled = b; const a = $("adjGo"); if (a) a.disabled = b; }
+
+/* ============================ leitura do PDF ============================ */
+const MAX_SRC = 16000; // limita a fonte enviada à IA para gastar poucos tokens
+async function readFile(file) {
+  const info = $("fileInfo");
+  pdfData = null;
+  $("fileName").textContent = file.name;
+  info.textContent = "Lendo o arquivo…";
+  try {
+    let text = "";
+    if (/\.txt$/i.test(file.name) || file.type === "text/plain") text = await file.text();
+    else {
+      if (!window.pdfjsLib) throw new Error("leitor de PDF indisponível");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      for (let p = 1; p <= Math.min(pdf.numPages, 40) && text.length < MAX_SRC * 1.5; p++) {
+        const tc = await (await pdf.getPage(p)).getTextContent();
+        text += tc.items.map((i) => i.str).join(" ") + "\n\n";
+      }
+    }
+    text = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    if (text.length < 200) { info.textContent = "Não encontrei texto neste arquivo (talvez seja escaneado). Cole as regras no campo abaixo."; return; }
+    pdfData = { name: file.name, text: text.slice(0, MAX_SRC) };
+    info.textContent = `Texto lido (${text.length.toLocaleString("pt-BR")} caracteres)${text.length > MAX_SRC ? ". Usei só o começo, para gastar menos" : ""}.`;
+  } catch (e) {
+    console.error(e);
+    info.textContent = "Não consegui ler este arquivo. Cole o texto das regras no campo abaixo.";
+  }
+}
+$("file").addEventListener("change", (e) => { if (e.target.files[0]) readFile(e.target.files[0]); });
+const drop = $("drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+
+/* ============================ IA ============================ */
+const SCHEMA = `{"name":"nome ORIGINAL","tagline":"","players":{"min":2,"max":6},"minutes":20,"age":"8+","inspiredBy":[""],"objective":"","extraMaterials":[""],"setup":[""],"howToPlay":[""],"endGame":"","scoring":"","variants":[""],"backStyle":"uniform|by_group","cardCountReason":"1 frase","groups":[{"name":"","description":"","cards":[{"title":"até 28 caracteres","text":"efeito, até 90 caracteres, pode ser vazio","value":"até 4 caracteres, pode ser vazio","count":1}]}],"tokens":[{"name":"","count":10}]}`;
+
+function rules(count) {
+  const countLine = count
+    ? `- O total de cartas impressas (soma dos "count") deve ser EXATAMENTE ${count}. Distribua entre os grupos de forma equilibrada.`
+    : `- Escolha o total de cartas impressas ideal para este jogo (normalmente 30 a 60; passe disso só se o original exigir) e justifique em "cardCountReason" numa frase.`;
+  return `Você cria jogos de cartas para imprimir em casa. Recrie o jogo da fonte abaixo preservando as MECÂNICAS, a estrutura e a variedade de cartas do original.
+Regras:
+- Reescreva regras e textos com palavras próprias, em português do Brasil. Não copie frases, marcas, personagens nem o nome do jogo: "name" é um nome novo e o original vai em "inspiredBy".
+- Só componentes imprimíveis: cartas e fichas simples ("tokens", no máximo 8 tipos e 40 fichas). Se o original usa tabuleiro/dado/peças, adapte para cartas, fichas ou itens de casa (liste em "extraMaterials").
+${countLine}
+- Use "count" para cópias da mesma carta. Máximo 60 cartas diferentes. Entre 1 e 8 grupos. "value" mostra um número ou símbolo grande na carta.
+- "backStyle": "uniform" se o verso deve ser igual em todas (mão escondida/compra); "by_group" se pode mostrar o grupo.
+- Instruções em passos curtos, para quem nunca viu o jogo. Sem emojis. Seja conciso.
+- Responda SÓ com JSON válido e compacto, neste formato:
+${SCHEMA}`;
+}
+
+function extractJSON(text) {
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a < 0 || b < 0) throw new Error("A resposta não tem um jogo válido (JSON). Tente de novo.");
+  try { return JSON.parse(text.slice(a, b + 1)); }
+  catch (e) { throw new Error("O JSON veio incompleto ou com erro. Peça ao Claude para responder de novo, só com o JSON."); }
+}
+
+function normalize(g) {
+  const groups = (g.groups || []).slice(0, 8).map((gr) => ({
+    name: clean(gr.name, 30), description: clean(gr.description, 120),
+    cards: (gr.cards || []).slice(0, 60).map((c) => ({
+      title: clean(c.title, 40), text: clean(c.text || c.hint, 110), value: clean(c.value, 4),
+      count: Math.min(12, Math.max(1, parseInt(c.count) || 1)),
+    })).filter((c) => c.title || c.value),
+  })).filter((gr) => gr.name && gr.cards.length);
+  if (!groups.length) throw new Error("O jogo veio sem cartas. Tente de novo.");
+  const tokens = (g.tokens || []).slice(0, 8).map((t) => ({ name: clean(t.name, 24), count: Math.min(20, Math.max(1, parseInt(t.count) || 1)) })).filter((t) => t.name);
+  const out = {
+    name: clean(g.name, 60) || "Meu Jogo", tagline: clean(g.tagline, 120),
+    players: { min: Number(g.players?.min) || 2, max: Number(g.players?.max) || 6 },
+    minutes: Number(g.minutes) || 20, age: clean(g.age, 8) || "8+",
+    inspiredBy: list(g.inspiredBy, 6, 60), objective: clean(g.objective, 500),
+    extraMaterials: list(g.extraMaterials, 8, 100), setup: list(g.setup, 10, 350),
+    howToPlay: list(g.howToPlay, 14, 450), endGame: clean(g.endGame, 350),
+    scoring: clean(g.scoring, 350), variants: list(g.variants, 4, 250),
+    backStyle: g.backStyle === "by_group" ? "by_group" : "uniform",
+    cardCountReason: clean(g.cardCountReason, 200), groups, tokens,
+  };
+  fitTotal(out, 0, 180);
+  return out;
+}
+
+// Ajusta o total impresso: exato (n) ou, com n=0, só aplica o teto.
+function fitTotal(g, n, cap) {
+  const flat = () => g.groups.flatMap((gr) => gr.cards);
+  const sum = () => flat().reduce((s, c) => s + c.count, 0);
+  const target = n || cap;
+  let guard = 3000;
+  while (sum() > target && guard--) {
+    const c = flat().filter((x) => x.count > 1).sort((a, b) => b.count - a.count)[0];
+    if (c) { c.count--; continue; }
+    const gr = [...g.groups].reverse().find((x) => x.cards.length > 1);
+    if (!gr) break;
+    gr.cards.pop();
+  }
+  while (n && sum() < n && guard--) {
+    const c = flat().filter((x) => x.count < 12).sort((a, b) => a.count - b.count)[0];
+    if (!c) break;
+    c.count++;
+  }
+}
+
+async function callAI(prompt) {
+  let r;
+  try {
+    r = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
+  } catch (e) { const er = new Error("Sem conexão com o servidor."); er.code = "api"; throw er; }
+  let data = {};
+  try { data = await r.json(); } catch (e) { /* resposta sem JSON */ }
+  if (!r.ok) { const er = new Error(data.error || "Erro ao falar com a IA."); er.code = r.status === 429 ? "rate_limited" : "api"; throw er; }
+  return data.text || "";
+}
+
+function wantedCount() {
+  return $("cntMode").value === "fixed" ? Math.min(150, Math.max(8, parseInt($("cnt").value) || 40)) : 0;
+}
+function updateCnt() {
+  const fixed = $("cntMode").value === "fixed";
+  $("cntBox").hidden = !fixed;
+  const L = layoutFor($("size").value, PAPERS[$("paper").value]);
+  if (fixed) {
+    const n = wantedCount(), sheets = Math.ceil(n / L.perPage);
+    $("cntHint").textContent = `${n} cartas = ${sheets} folha(s) de cartas, ${sheets * 2} páginas com frente e verso (${L.perPage} por folha). Mais cartas gastam mais da sua cota de IA.`;
+  } else {
+    $("cntHint").textContent = `A IA escolhe o total ideal (em geral 30 a 60) e explica o motivo. Cabem ${L.perPage} cartas por folha.`;
+  }
+}
+["cntMode", "cnt", "size", "paper"].forEach((id) => $(id).addEventListener("input", updateCnt));
+updateCnt();
+
+/* modo chat (sem IA no artefato) */
+let manualCount = 0;
+function showManual(prompt, count) {
+  manualCount = count; $("manual").hidden = false;
+  $("mPrompt").value = prompt; $("mAnswer").value = ""; $("mCopyMsg").textContent = "";
+  $("manual").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("mCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("mPrompt").value); $("mCopyMsg").textContent = "Copiado."; }
+  catch (e) { $("mPrompt").select(); try { document.execCommand("copy"); $("mCopyMsg").textContent = "Copiado."; } catch (e2) { $("mCopyMsg").textContent = "Selecione o texto e copie com Ctrl+C."; } }
+};
+$("mUse").onclick = () => {
+  try { applyResult($("mAnswer").value, manualCount); $("manual").hidden = true; showErr(""); }
+  catch (e) { showErr(e.message); }
+};
+
+function applyResult(text, count) {
+  const g = normalize(extractJSON(text));
+  if (count) fitTotal(g, count, 180);
+  game = g; render();
+}
+
+async function runPrompt(prompt, count) {
+  lock(true); showErr(""); $("manual").hidden = true;
+  try {
+    if ($("chatMode").checked) { showManual(prompt, count); return; }
+    setStatus("A IA está escrevendo o jogo… pode levar de 30 segundos a 2 minutos.");
+    applyResult(await callAI(prompt), count);
+  } catch (e) {
+    console.error(e);
+    if (e && (e.code === "api" || e.code === "rate_limited")) {
+      showManual(prompt, count);
+      showErr((e.message || "A IA não respondeu.") + " Enquanto isso, use o modo chat abaixo: copie o pedido, cole no ChatGPT, Gemini ou Claude e traga a resposta.");
+    } else showErr(e.message || "Não consegui criar agora. Tente de novo.");
+  } finally { lock(false); setStatus(""); }
+}
+
+async function create() {
+  if (busy) return;
+  showErr("");
+  const extra = $("desc").value.trim();
+  let source = "";
+  if (mode === "file") {
+    if (!pdfData && extra.length < 40) { showErr("Escolha o arquivo do manual ou cole o texto das regras no campo."); return; }
+    if (pdfData) source += `MANUAL DO JOGO ORIGINAL ("${pdfData.name}"):\n"""\n${pdfData.text}\n"""\n`;
+    if (extra) source += `\nPEDIDOS / TEXTO ADICIONAL:\n"""\n${extra}\n"""\n`;
+  } else {
+    if (extra.length < 15) { showErr("Descreva o jogo com um pouco mais de detalhes."); return; }
+    source = `DESCRIÇÃO DO USUÁRIO (pode citar jogos existentes; reaproveite as mecânicas deles):\n"""\n${extra}\n"""\n`;
+  }
+  const count = wantedCount();
+  await runPrompt(`${rules(count)}\n\n${source}`, count);
+}
+$("go").onclick = create;
+
+async function adjust() {
+  if (busy || !game) return;
+  const req = $("adj").value.trim();
+  if (req.length < 4) return;
+  await runPrompt(`${rules(0)}\n\nJogo atual (JSON):\n${JSON.stringify(game)}\n\nAplique o pedido e devolva o jogo COMPLETO atualizado, mantendo o que não foi mencionado.\nPEDIDO:\n"""\n${req}\n"""`, 0);
+}
+
+/* ============================ resultado ============================ */
+function totalCards(g) { return g.groups.reduce((n, gr) => n + gr.cards.reduce((m, c) => m + c.count, 0), 0); }
+function totalTokens(g) { return g.tokens.reduce((n, t) => n + t.count, 0); }
+
+function previewCard(c, gr, gi) {
+  const color = PALETTE[gi % PALETTE.length];
+  const band = el("div", { class: "band" }, shapeSvg(KINDS[gi % KINDS.length], 8, "#fff"), el("span", { style: "margin-left:4px" }, gr.name));
+  const mid = el("div", { class: "mid" }, c.value && el("div", { class: "val" }, c.value), c.title && el("div", { class: "ttl" }, c.title), c.text && el("div", { class: "txt" }, c.text));
+  return el("div", { class: "pc", style: `--c:${color}` }, band, mid, c.count > 1 && el("span", { class: "n" }, "×" + c.count));
+}
+function section(title, ...kids) { return el("section", null, el("h3", null, title), ...kids); }
+function ol(items) { return el("ol", null, items.map((i) => el("li", null, i))); }
+function ul(items) { return el("ul", null, items.map((i) => el("li", null, i))); }
+
+function boxDims(total, L, sleeves) {
+  const t = total * (sleeves ? 0.65 : 0.3);
+  return { a: Math.ceil(L.w + (sleeves ? 5 : 3)), b: Math.ceil(L.h + (sleeves ? 5 : 3)), d: Math.max(14, Math.ceil(t + 5)), t };
+}
+function updateBox() {
+  if (!game || !$("boxInfo")) return;
+  const L = layoutFor($("size").value, PAPERS[$("paper").value]);
+  const total = totalCards(game), s = $("sleeves").checked, d = boxDims(total, L, s);
+  $("boxInfo").textContent = `Caixa interna de ${d.a} × ${d.b} × ${d.d} mm para ${total} cartas de ${L.w} × ${L.h} mm${s ? " com capinhas" : ""}. O molde inclui fundo, tampa e instruções de montagem.`;
+}
+
+function render() {
+  const g = game, root = $("result");
+  root.hidden = false; root.replaceChildren();
+  const L = layoutFor($("size").value, PAPERS[$("paper").value]);
+  const total = totalCards(g);
+
+  const head = el("section", { class: "card" },
+    el("h3", { class: "sub", style: "font-size:.8rem;text-transform:uppercase;letter-spacing:.08em" }, "Prévia do manual"),
+    el("h2", { style: "font-size:clamp(1.5rem,4vw,2.1rem)" }, g.name),
+    g.tagline && el("p", { class: "sub" }, g.tagline),
+    el("div", { class: "facts" },
+      el("span", { class: "chip" }, `${g.players.min}–${g.players.max} jogadores`),
+      el("span", { class: "chip" }, `~${g.minutes} min`),
+      el("span", { class: "chip" }, g.age),
+      el("span", { class: "chip hot" }, `${total} cartas`),
+      totalTokens(g) > 0 && el("span", { class: "chip" }, `${totalTokens(g)} fichas`),
+      g.inspiredBy.length > 0 && el("span", { class: "chip" }, "inspirado em " + g.inspiredBy.join(", "))),
+    g.cardCountReason && el("p", { class: "sub" }, "Por que " + total + " cartas: " + g.cardCountReason),
+    el("div", { class: "rules" },
+      el("div", { style: "display:grid;gap:14px;align-content:start" },
+        g.objective && section("Objetivo", el("p", null, g.objective)),
+        g.extraMaterials.length > 0 && section("Você também vai precisar", ul(g.extraMaterials)),
+        g.setup.length > 0 && section("Preparação", ol(g.setup))),
+      el("div", { style: "display:grid;gap:14px;align-content:start" },
+        g.howToPlay.length > 0 && section("Como jogar", ol(g.howToPlay)),
+        g.endGame && section("Fim de jogo", el("p", null, g.endGame)),
+        g.scoring && section("Pontuação", el("p", null, g.scoring)),
+        g.variants.length > 0 && section("Variações", ul(g.variants)))));
+
+  const cardsSec = el("section", { class: "card" },
+    el("h2", null, "Prévia das cartas"),
+    el("p", { class: "sub" }, `${g.groups.reduce((n, x) => n + x.cards.length, 0)} cartas diferentes. O ×N indica as cópias impressas. Verso: ${g.backStyle === "uniform" ? "igual para todas" : "por grupo"}.`),
+    g.groups.map((gr, gi) => el("div", { class: "group" },
+      el("h3", null, shapeSvg(KINDS[gi % KINDS.length], 16, PALETTE[gi % PALETTE.length]), gr.name, gr.description && el("small", null, "· " + gr.description)),
+      el("div", { class: "cards" }, gr.cards.map((c) => previewCard(c, gr, gi))))),
+    g.tokens.length > 0 && el("div", { class: "group" }, el("h3", null, "Fichas"),
+      el("div", { class: "tokens" }, g.tokens.map((t, i) => el("div", { class: "tk", style: `--c:${PALETTE[(i + 3) % PALETTE.length]}` }, `${t.name} ×${t.count}`)))));
+
+  const sheets = Math.ceil(total / L.perPage);
+  const dl = el("section", { class: "card" },
+    el("h2", null, "Baixar para imprimir"),
+    el("p", { class: "sub" }, `PDF com manual, ${sheets} folha(s) de cartas com frente e verso${totalTokens(g) ? " e folha de fichas" : ""}, todas com marcas de corte (${L.perPage} cartas por folha).`),
+    el("div", { class: "actions" },
+      el("button", { class: "btn primary", type: "button", onclick: downloadGame }, "Baixar PDF do jogo"),
+      el("span", { class: "hint", id: "dlMsg", role: "status" }, "")));
+
+  const box = el("section", { class: "card" },
+    el("h2", null, "Caixa e embalagem (opcional)"),
+    el("p", { class: "sub", id: "boxInfo" }, ""),
+    el("label", { class: "chk" }, el("input", { type: "checkbox", id: "sleeves", onchange: updateBox }), "Vou usar capinhas (sleeves)"),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", onclick: downloadBox }, "Baixar molde da caixa"),
+      el("span", { class: "hint", id: "boxMsg", role: "status" }, "")));
+
+  const adj = el("section", { class: "card" },
+    el("h2", null, "Ajustar o jogo"),
+    el("p", { class: "sub" }, "Peça mudanças e a IA reescreve o jogo todo (inclusive a quantidade de cartas)."),
+    el("textarea", { id: "adj", style: "min-height:80px", placeholder: "Ex.: deixe mais fácil para crianças de 6 anos; adicione um grupo de sons de cozinha; reduza para 40 cartas." }),
+    el("div", { class: "actions" }, el("button", { class: "btn", id: "adjGo", type: "button", onclick: adjust }, "Aplicar ajuste")));
+
+  const ready = el("section", { class: "ready" },
+    el("div", null, el("strong", null, "Seu jogo está pronto."), el("span", null, ` ${total} cartas${g.cardCountReason ? " · " + g.cardCountReason : ""}`)),
+    el("div", { class: "actions" },
+      el("button", { class: "btn primary", type: "button", onclick: () => sel(2) }, "Ir para o download"),
+      el("button", { class: "btn", type: "button", onclick: newGame }, "Novo jogo")));
+  const panels = [["Manual", [head]], ["Cartas", [cardsSec]], ["Imprimir e caixa", [dl, box]], ["Ajustar", [adj]]];
+  const bar = el("div", { class: "tabs", role: "tablist" });
+  const wraps = panels.map(([label, kids], i) => {
+    const w = el("div", { role: "tabpanel", hidden: i !== 0, style: "display:grid;gap:20px" }, ...kids);
+    const b = el("button", { type: "button", role: "tab", "aria-selected": String(i === 0), onclick: () => sel(i) }, label);
+    bar.append(b);
+    return { w, b };
+  });
+  function sel(i) {
+    wraps.forEach((x, j) => { x.w.hidden = j !== i; x.b.setAttribute("aria-selected", String(j === i)); });
+    bar.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  root.append(ready, bar, ...wraps.map((x) => x.w));
+  setStep(2);
+  updateBox();
+  setTimeout(() => ready.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
+async function saveFile(bytes, name, msgEl) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const a = el("a", { href: url, download: name, target: "_blank", rel: "noopener" }, "baixar " + name);
+  msgEl.replaceChildren("Pronto! Se o download não começar, use este link: ", a);
+  document.body.append(a); a.style.display = "none"; a.click(); a.remove();
+}
+const fileSlug = (n) => (n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "jogo");
+
+async function downloadGame() {
+  const msg = $("dlMsg"); msg.textContent = "Gerando PDF…";
+  try {
+    if (!window.PDFLib) throw new Error("O gerador de PDF não carregou. Recarregue a página.");
+    await saveFile(await buildPdf(game, $("size").value, PAPERS[$("paper").value]), fileSlug(game.name) + ".pdf", msg);
+  } catch (e) { console.error(e); msg.textContent = (e && e.message) || "Não consegui gerar o PDF."; }
+}
+async function downloadBox() {
+  const msg = $("boxMsg"); msg.textContent = "Gerando molde…";
+  try {
+    if (!window.PDFLib) throw new Error("O gerador de PDF não carregou. Recarregue a página.");
+    await saveFile(await buildBoxPdf(game, $("size").value, PAPERS[$("paper").value], $("sleeves").checked), fileSlug(game.name) + "-caixa.pdf", msg);
+  } catch (e) { console.error(e); msg.textContent = (e && e.message) || "Não consegui gerar o molde."; }
+}
+
+/* ============================ PDF (pdf-lib) ============================ */
+const MM = 72 / 25.4;
+const hex = (h) => { const n = parseInt(h.slice(1), 16); return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+
+function layoutFor(sizeKey, paper, w, h) {
+  const s = w ? { w, h } : (CARD_SIZES[sizeKey] || CARD_SIZES.standard);
+  const cols = Math.max(1, Math.floor((paper.w - 18) / s.w));
+  const rows = Math.max(1, Math.floor((paper.h - 18) / s.h));
+  return { w: s.w, h: s.h, cols, rows, perPage: cols * rows, label: s.label };
+}
+
+function safe(font, s) {
+  let out = "";
+  for (const ch of String(s ?? "").normalize("NFC")) { try { font.encodeText(ch); out += ch; } catch (e) { /* descarta emoji etc. */ } }
+  return out;
+}
+function wrap(font, text, size, maxW) {
+  const words = text.split(" ").filter(Boolean), lines = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (!cur || font.widthOfTextAtSize(t, size) <= maxW) cur = t; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function fit(font, text, maxW, maxH, maxSize, minSize, lh = 1.15) {
+  for (let s = maxSize; s >= minSize; s -= 0.5) {
+    const lines = wrap(font, text, s, maxW);
+    if (lines.length * s * lh <= maxH && lines.every((l) => font.widthOfTextAtSize(l, s) <= maxW)) return { size: s, lines, lh };
+  }
+  return { size: minSize, lines: wrap(font, text, minSize, maxW), lh };
+}
+function drawLines(page, font, f, cx, topY, color, align = "center", left = 0) {
+  f.lines.forEach((line, i) => {
+    const w = font.widthOfTextAtSize(line, f.size);
+    page.drawText(line, { x: align === "center" ? cx - w / 2 : left, y: topY - f.size * 0.8 - i * f.size * f.lh, size: f.size, font, color });
+  });
+}
+const rr = (w, h, r) => `M ${r} 0 H ${w - r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h - r} A ${r} ${r} 0 0 1 ${w - r} ${h} H ${r} A ${r} ${r} 0 0 1 0 ${h - r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`;
+
+function buildDrawing(pdf, F) {
+  const { rgb } = PDFLib;
+  const WHITE = rgb(1, 1, 1), INK = rgb(.11, .13, .17), GRAY = rgb(.4, .42, .47);
+
+  function roundRect(page, x, top, w, h, r, { fill = WHITE, stroke, sw = 1 } = {}) {
+    page.drawSvgPath(rr(w, h, Math.min(r, h / 2, w / 2)), { x, y: top, color: fill, ...(stroke ? { borderColor: stroke, borderWidth: sw } : {}) });
+  }
+  function shape(page, kind, cx, cy, r, color) { page.drawSvgPath(shapePath(kind, r), { x: cx, y: cy, color }); }
+
+  function front(page, card, group, gi, x, top, w, h) {
+    const k = Math.min(w / (63 * MM), h / (88 * MM));
+    const color = hex(PALETTE[gi % PALETTE.length]), kind = KINDS[gi % KINDS.length];
+    const inset = 3 * MM, fw = w - 2 * inset;
+    roundRect(page, x + inset, top - inset, fw, h - 2 * inset, 3.5 * MM, { fill: WHITE, stroke: color, sw: 1.6 });
+    const bandH = h * 0.15, bx = x + inset + 1.6 * MM, bw = fw - 3.2 * MM, bt = top - inset - 1.6 * MM;
+    roundRect(page, bx, bt, bw, bandH, bandH / 2, { fill: color });
+    shape(page, kind, bx + bandH * 0.6, bt - bandH / 2, bandH * 0.26, WHITE);
+    const gf = fit(F.bold, safe(F.bold, group.name.toUpperCase()), bw - bandH * 1.25, bandH * 0.8, 9 * k + 1, 5, 1.1);
+    drawLines(page, F.bold, gf, 0, bt - (bandH - gf.lines.length * gf.size * gf.lh) / 2, WHITE, "left", bx + bandH * 1.05);
+
+    const areaTop = bt - bandH - 3 * MM * k, areaBot = top - h + inset + 5 * MM * k, areaH = areaTop - areaBot;
+    const maxW = fw - 6 * MM;
+    const blocks = [];
+    if (card.value) {
+      const vf = fit(F.bold, safe(F.bold, card.value), maxW, areaH * 0.45, 44 * k, 14, 1.05);
+      blocks.push({ f: vf, font: F.bold, color, gap: 2 * MM });
+    }
+    if (card.title) {
+      const hasMore = card.value || card.text;
+      const tf = fit(F.bold, safe(F.bold, card.title), maxW, areaH * (hasMore ? 0.3 : 0.9), (card.value ? 14 : 24) * k, 7);
+      blocks.push({ f: tf, font: F.bold, color: INK, gap: 2 * MM });
+    }
+    if (card.text) {
+      const xf = fit(F.reg, safe(F.reg, card.text), maxW, areaH * (card.title || card.value ? 0.36 : 0.9), 10 * k, 5.5, 1.2);
+      blocks.push({ f: xf, font: F.reg, color: GRAY, gap: 0 });
+    }
+    const hOf = (b) => b.f.lines.length * b.f.size * b.f.lh + b.gap;
+    let blockH = blocks.reduce((n, b) => n + hOf(b), 0);
+    let y = areaTop - Math.max(0, (areaH - blockH) / 2);
+    for (const b of blocks) { drawLines(page, b.font, b.f, x + w / 2, y, b.color); y -= hOf(b); }
+  }
+
+  function back(page, gameName, group, gi, uniform, x, top, w, h) {
+    const k = Math.min(w / (63 * MM), h / (88 * MM));
+    const idx = uniform ? 0 : gi;
+    const color = hex(PALETTE[idx % PALETTE.length]), kind = KINDS[idx % KINDS.length];
+    const inset = 3 * MM;
+    roundRect(page, x + inset, top - inset, w - 2 * inset, h - 2 * inset, 3.5 * MM, { fill: color });
+    roundRect(page, x + inset + 2 * MM, top - inset - 2 * MM, w - 2 * inset - 4 * MM, h - 2 * inset - 4 * MM, 2.5 * MM, { fill: color, stroke: WHITE, sw: .9 });
+    const r = Math.min(w, h) * 0.2;
+    shape(page, kind, x + w / 2, top - h * (uniform ? 0.45 : 0.42), r, WHITE);
+    const maxW = w - 16 * MM * k;
+    if (uniform) {
+      const nf = fit(F.bold, safe(F.bold, gameName.toUpperCase()), maxW, 18 * MM * k, 11 * k + 2, 5, 1.1);
+      drawLines(page, F.bold, nf, x + w / 2, top - h * 0.45 - r - 5 * MM * k, WHITE);
+    } else {
+      const gf = fit(F.bold, safe(F.bold, group.name.toUpperCase()), maxW, 14 * MM * k, 12 * k + 2, 6, 1.1);
+      drawLines(page, F.bold, gf, x + w / 2, top - h * 0.42 - r - 5 * MM * k, WHITE);
+      const nf = fit(F.reg, safe(F.reg, gameName), maxW, 8 * MM, 7 * k + 1, 5, 1.1);
+      drawLines(page, F.reg, nf, x + w / 2, top - h + inset + 9 * MM * k, WHITE);
+    }
+  }
+
+  function token(page, name, ci, x, top, w, h) {
+    const color = hex(PALETTE[ci % PALETTE.length]);
+    roundRect(page, x + 1.5 * MM, top - 1.5 * MM, w - 3 * MM, h - 3 * MM, 4 * MM, { fill: color });
+    const f = fit(F.bold, safe(F.bold, name.toUpperCase()), w - 10 * MM, h - 12 * MM, 11, 5, 1.1);
+    const th = f.lines.length * f.size * f.lh;
+    drawLines(page, F.bold, f, x + w / 2, top - (h - th) / 2, WHITE);
+  }
+
+  return { front, back, token };
+}
+
+function cropMarks(page, x0, y0, cols, rows, w, h) {
+  const gap = 1.5 * MM, len = 4 * MM;
+  const line = (x1, y1, x2, y2) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.4, color: PDFLib.rgb(0, 0, 0) });
+  for (let c = 0; c <= cols; c++) { const x = x0 + c * w; line(x, y0 + gap, x, y0 + gap + len); line(x, y0 - rows * h - gap, x, y0 - rows * h - gap - len); }
+  for (let r = 0; r <= rows; r++) { const y = y0 - r * h; line(x0 - gap, y, x0 - gap - len, y); line(x0 + cols * w + gap, y, x0 + cols * w + gap + len, y); }
+}
+
+async function buildPdf(g, sizeKey, paper) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const PW = paper.w * MM, PH = paper.h * MM;
+  const pdf = await PDFDocument.create();
+  const F = { reg: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold), ital: await pdf.embedFont(StandardFonts.HelveticaOblique) };
+  pdf.setTitle(g.name); pdf.setCreator("Jogo Sob Medida");
+  const D = buildDrawing(pdf, F);
+  const WHITE = rgb(1, 1, 1), INK = rgb(.11, .13, .17), GRAY = rgb(.4, .42, .47);
+  const accent = hex(PALETTE[0]);
+  const L = layoutFor(sizeKey, paper);
+
+  const cards = [];
+  g.groups.forEach((gr, gi) => gr.cards.forEach((c) => { for (let i = 0; i < c.count; i++) cards.push({ card: c, group: gr, gi }); }));
+  const total = cards.length, sheets = Math.ceil(total / L.perPage);
+  const T = layoutFor(null, paper, 35, 35);
+  const tokenList = g.tokens.flatMap((t, i) => Array.from({ length: t.count }, () => ({ name: t.name, ci: i + 3 })));
+  const tokSheets = Math.ceil(tokenList.length / T.perPage);
+
+  /* instruções */
+  const mx = 20 * MM, bottom = 22 * MM, width = PW - 2 * mx;
+  const rulePages = [];
+  let page, y;
+  const newPage = () => { page = pdf.addPage([PW, PH]); rulePages.push(page); y = PH - 20 * MM; };
+  const ensure = (h) => { if (y - h < bottom) newPage(); };
+  const gap = (mm) => { y -= mm * MM; };
+  function heading(t) {
+    ensure(26 * MM); gap(5);
+    page.drawText(safe(F.bold, t), { x: mx, y: y - 12, size: 14, font: F.bold, color: accent });
+    y -= 20;
+    page.drawLine({ start: { x: mx, y }, end: { x: mx + 30 * MM, y }, thickness: 1.5, color: accent });
+    y -= 7;
+  }
+  function text(t, { size = 10.5, indent = 0, font = F.reg, color = INK, prefix } = {}) {
+    const lines = wrap(font, safe(font, t), size, width - indent);
+    lines.forEach((l, i) => {
+      ensure(size * 1.5);
+      if (i === 0 && prefix) page.drawText(prefix, { x: mx + indent - 14, y: y - size, size, font: F.bold, color: accent });
+      page.drawText(l, { x: mx + indent, y: y - size, size, font, color });
+      y -= size * 1.45;
+    });
+    y -= 3;
+  }
+  const items = (arr, numbered) => arr.forEach((it, i) => text(it, { indent: 18, prefix: numbered ? `${i + 1}.` : "•" }));
+
+  newPage();
+  page.drawRectangle({ x: 0, y: PH - 62 * MM, width: PW, height: 62 * MM, color: accent });
+  const nf = fit(F.bold, safe(F.bold, g.name), width, 24 * MM, 34, 16, 1.1);
+  drawLines(page, F.bold, nf, 0, PH - 14 * MM, WHITE, "left", mx);
+  if (g.tagline) {
+    const tf = fit(F.ital, safe(F.ital, g.tagline), width, 14 * MM, 12, 8);
+    drawLines(page, F.ital, tf, 0, PH - 14 * MM - nf.lines.length * nf.size * nf.lh - 3 * MM, WHITE, "left", mx);
+  }
+  page.drawText(safe(F.bold, `${g.players.min}–${g.players.max} jogadores   ·   ~${g.minutes} min   ·   ${g.age}   ·   ${total} cartas`), { x: mx, y: PH - 55 * MM, size: 10.5, font: F.bold, color: WHITE });
+  y = PH - 72 * MM;
+
+  if (g.objective) { heading("Objetivo"); text(g.objective); }
+  heading("O que você precisa");
+  items([`As ${total} cartas impressas deste PDF (${g.groups.length} grupo${g.groups.length > 1 ? "s" : ""}).`, ...(tokenList.length ? [`${tokenList.length} fichas impressas (folha de fichas no final do PDF).`] : []), ...g.extraMaterials]);
+  if (g.setup.length) { heading("Preparação"); items(g.setup, true); }
+  if (g.howToPlay.length) { heading("Como jogar"); items(g.howToPlay, true); }
+  if (g.endGame) { heading("Fim de jogo"); text(g.endGame); }
+  if (g.scoring) { heading("Pontuação"); text(g.scoring); }
+  heading("Os grupos de cartas");
+  g.groups.forEach((gr, gi) => {
+    ensure(8 * MM);
+    page.drawSvgPath(shapePath(KINDS[gi % KINDS.length], 4.5), { x: mx + 4, y: y - 7, color: hex(PALETTE[gi % PALETTE.length]) });
+    const n = gr.cards.reduce((m, c) => m + c.count, 0);
+    text(`${gr.name} (${n})${gr.description ? " — " + gr.description : ""}`, { indent: 18 });
+  });
+  if (g.variants.length) { heading("Variações"); items(g.variants); }
+  if (g.inspiredBy.length) { gap(3); text(`Inspirado em: ${g.inspiredBy.join(", ")}. Versão feita à mão com regras e textos reescritos; nomes e marcas citados pertencem aos seus donos.`, { size: 8.5, font: F.ital, color: GRAY }); }
+
+  /* guia de impressão */
+  newPage();
+  const firstCardPage = pdf.getPageCount() + 1;
+  heading("Como imprimir e montar");
+  items([
+    `Imprima em papel ${paper.w === 210 ? "A4" : "Carta"} em TAMANHO REAL (100%). Nas opções da impressora escolha “Tamanho real” / “Escala 100%” e NUNCA “Ajustar à página”, senão as cartas mudam de tamanho.`,
+    `As cartas estão nas páginas ${firstCardPage} a ${firstCardPage + sheets * 2 - 1}. Cada folha tem uma página de FRENTES seguida de uma de VERSOS (${L.perPage} cartas por folha).${tokSheets ? ` As fichas vêm depois, nas páginas ${firstCardPage + sheets * 2} a ${firstCardPage + sheets * 2 + tokSheets - 1}.` : ""}`,
+    "Frente e verso: imprima em modo duplex virando pela borda LONGA. Sem duplex? Imprima as frentes, recoloque a folha na bandeja com cuidado e imprima os versos. Teste antes em papel comum.",
+    "Se o verso desalinhar um pouco, tudo bem: a borda branca das cartas esconde pequenas diferenças.",
+    "Recorte nas MARCAS PRETAS das margens: ligue as marcas opostas com uma régua. Estilete e régua dão o melhor resultado; tesoura funciona bem.",
+    `Dica: papel de 180 g (ou cartolina) dá mais resistência. Para durar mais, use capinhas (sleeves) com uma carta de baralho comum atrás. Tamanho das cartas: ${L.label}.`,
+  ], true);
+  gap(4);
+  const boxH = 30 * MM; ensure(boxH + 4 * MM);
+  page.drawRectangle({ x: mx, y: y - boxH, width, height: boxH, color: rgb(.98, .95, .9), borderColor: accent, borderWidth: 1 });
+  const save = y; y -= 5 * MM;
+  page.drawText("USO PESSOAL E NÃO COMERCIAL", { x: mx + 5 * MM, y: y - 10, size: 10.5, font: F.bold, color: accent });
+  y -= 18;
+  wrap(F.reg, "Este material foi gerado para brincar em casa, na escola ou com amigos. Não pode ser vendido, alugado nem usado para qualquer fim lucrativo.", 9, width - 10 * MM)
+    .forEach((l, i) => page.drawText(l, { x: mx + 5 * MM, y: y - 9 - i * 12, size: 9, font: F.reg, color: INK }));
+  y = save - boxH - 4 * MM;
+
+  /* folhas de cartas */
+  const meta = new Map();
+  const grid = (lay) => ({ x0: ((paper.w - lay.cols * lay.w) / 2) * MM, y0: PH - ((paper.h - lay.rows * lay.h) / 2) * MM, cw: lay.w * MM, ch: lay.h * MM });
+  const G = grid(L);
+  for (let s = 0; s < sheets; s++) {
+    const chunk = cards.slice(s * L.perPage, (s + 1) * L.perPage);
+    const fp = pdf.addPage([PW, PH]), bp = pdf.addPage([PW, PH]);
+    meta.set(fp, `FOLHA ${s + 1} de ${sheets} · FRENTES`);
+    meta.set(bp, `FOLHA ${s + 1} de ${sheets} · VERSOS — imprimir frente e verso, virando pela borda LONGA`);
+    cropMarks(fp, G.x0, G.y0, L.cols, L.rows, G.cw, G.ch);
+    cropMarks(bp, G.x0, G.y0, L.cols, L.rows, G.cw, G.ch);
+    chunk.forEach((it, i) => {
+      const col = i % L.cols, row = Math.floor(i / L.cols);
+      D.front(fp, it.card, it.group, it.gi, G.x0 + col * G.cw, G.y0 - row * G.ch, G.cw, G.ch);
+      D.back(bp, g.name, it.group, it.gi, g.backStyle === "uniform", G.x0 + (L.cols - 1 - col) * G.cw, G.y0 - row * G.ch, G.cw, G.ch);
+    });
+  }
+  /* folhas de fichas */
+  const GT = grid(T);
+  for (let s = 0; s < tokSheets; s++) {
+    const tp = pdf.addPage([PW, PH]);
+    meta.set(tp, `FICHAS ${s + 1} de ${tokSheets} · imprimir só a frente`);
+    cropMarks(tp, GT.x0, GT.y0, T.cols, T.rows, GT.cw, GT.ch);
+    tokenList.slice(s * T.perPage, (s + 1) * T.perPage).forEach((t, i) => {
+      D.token(tp, t.name, t.ci, GT.x0 + (i % T.cols) * GT.cw, GT.y0 - Math.floor(i / T.cols) * GT.ch, GT.cw, GT.ch);
+    });
+  }
+
+  /* rodapés */
+  const all = pdf.getPages();
+  all.forEach((pg, i) => {
+    const foot = `Jogo Sob Medida · uso pessoal, não comercial · pág. ${i + 1}/${all.length}`;
+    pg.drawText(foot, { x: (PW - F.reg.widthOfTextAtSize(foot, 7)) / 2, y: 6 * MM, size: 7, font: F.reg, color: GRAY });
+    const lab = meta.get(pg);
+    if (lab) { const l = safe(F.bold, lab); pg.drawText(l, { x: (PW - F.bold.widthOfTextAtSize(l, 7)) / 2, y: PH - 7 * MM, size: 7, font: F.bold, color: GRAY }); }
+  });
+  return pdf.save();
+}
+
+/* ============================ molde da caixa ============================ */
+async function buildBoxPdf(g, sizeKey, paper, sleeves) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const PW = paper.w * MM, PH = paper.h * MM;
+  const pdf = await PDFDocument.create();
+  const F = { reg: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold) };
+  pdf.setTitle(g.name + " - caixa");
+  const L = layoutFor(sizeKey, paper), total = totalCards(g);
+  const dm = boxDims(total, L, sleeves);
+  const INK = rgb(.11, .13, .17), GRAY = rgb(.4, .42, .47), accent = hex(PALETTE[0]);
+  const color = hex(PALETTE[0]);
+  const TAB = 8;
+
+  function net(page, A, B, D, ox, oy, label, top) {
+    // coordenadas em mm a partir do canto superior esquerdo da rede (sem o recuo das abas)
+    const P = (x, y) => [ox * MM + x * MM, PH - (oy + y) * MM];
+    const path = (pts) => "M " + pts.map(([x, y]) => `${(x * MM).toFixed(2)} ${(y * MM).toFixed(2)}`).join(" L ") + " Z";
+    const fill = (pts, c) => { const [px, py] = P(0, 0); page.drawSvgPath(path(pts), { x: px, y: py, color: c }); };
+    const W = 2 * D + A;
+    const light = rgb(.95, .95, .96), tabC = rgb(.86, .87, .9);
+    // faces
+    fill([[D, D], [D + A, D], [D + A, D + B], [D, D + B]], top ? color : light);       // face central
+    fill([[D, 0], [D + A, 0], [D + A, D], [D, D]], light);                             // parede de cima
+    fill([[D, D + B], [D + A, D + B], [D + A, 2 * D + B], [D, 2 * D + B]], light);     // parede de baixo
+    fill([[0, D], [D, D], [D, D + B], [0, D + B]], light);                             // lado esquerdo
+    fill([[D + A, D], [W, D], [W, D + B], [D + A, D + B]], light);                     // lado direito
+    // abas
+    const tab = (x0, y0, dir) => { const y1 = y0 + dir * TAB; fill([[x0, y0], [x0 + D, y0], [x0 + D - 2, y1], [x0 + 2, y1]], tabC); };
+    tab(0, D, -1); tab(D + A, D, -1); tab(0, D + B, 1); tab(D + A, D + B, 1);
+    // linhas de dobra (tracejadas)
+    const line = (p, q, dashed) => { const [x1, y1] = P(...p), [x2, y2] = P(...q); page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: dashed ? 0.6 : 0.9, color: dashed ? GRAY : rgb(0, 0, 0), ...(dashed ? { dashArray: [4, 3] } : {}) }); };
+    [[[D, D], [D, D + B]], [[D + A, D], [D + A, D + B]], [[D, D], [D + A, D]], [[D, D + B], [D + A, D + B]],
+     [[0, D], [D, D]], [[D + A, D], [W, D]], [[0, D + B], [D, D + B]], [[D + A, D + B], [W, D + B]]].forEach(([p, q]) => line(p, q, true));
+    // contorno de corte (linha contínua)
+    const outline = [[0, D], [2, D - TAB], [D - 2, D - TAB], [D, D], [D, 0], [D + A, 0], [D + A, D], [D + A + 2, D - TAB], [W - 2, D - TAB], [W, D], [W, D + B],
+      [W - 2, D + B + TAB], [D + A + 2, D + B + TAB], [D + A, D + B], [D + A, 2 * D + B], [D, 2 * D + B], [D, D + B], [D - 2, D + B + TAB], [2, D + B + TAB], [0, D + B]];
+    outline.forEach((p, i) => line(p, outline[(i + 1) % outline.length], false));
+    // textos
+    const t = (txt, x, y, size, font, c) => { const [px, py] = P(x, y); const w = font.widthOfTextAtSize(txt, size); page.drawText(txt, { x: px - w / 2, y: py - size * 0.35, size, font, color: c }); };
+    const nameF = fit(F.bold, safe(F.bold, top ? g.name.toUpperCase() : label.toUpperCase()), (A - 8) * MM, (B - 8) * MM * 0.5, 22, 7, 1.1);
+    const th = nameF.lines.length * nameF.size * nameF.lh;
+    const [cx, cy] = P(D + A / 2, D + B / 2);
+    drawLines(page, F.bold, nameF, cx, cy + th / 2, top ? rgb(1, 1, 1) : GRAY);
+    t("COLAR", D / 2, D - TAB / 2, 6, F.bold, GRAY); t("COLAR", D + A + D / 2, D - TAB / 2, 6, F.bold, GRAY);
+    t("COLAR", D / 2, D + B + TAB / 2, 6, F.bold, GRAY); t("COLAR", D + A + D / 2, D + B + TAB / 2, 6, F.bold, GRAY);
+    return { w: W, h: D + B + TAB };
+  }
+
+  // página 1: instruções
+  let page = pdf.addPage([PW, PH]);
+  const mx = 20 * MM, width = PW - 2 * mx;
+  let y = PH - 22 * MM;
+  const put = (txt, size, font, c, indent = 0, after = 4) => wrap(font, safe(font, txt), size, width - indent).forEach((l) => { page.drawText(l, { x: mx + indent, y: y - size, size, font, color: c }); y -= size * 1.45; y -= 0; }) || (y -= after);
+  page.drawRectangle({ x: 0, y: PH - 40 * MM, width: PW, height: 40 * MM, color: accent });
+  const nf = fit(F.bold, safe(F.bold, "Caixa: " + g.name), width, 20 * MM, 26, 14, 1.1);
+  drawLines(page, F.bold, nf, 0, PH - 11 * MM, rgb(1, 1, 1), "left", mx);
+  y = PH - 52 * MM;
+  const lidA = dm.a + 2, lidB = dm.b + 2, lidD = Math.max(10, Math.round(dm.d * 0.55));
+  put("Medidas", 13, F.bold, accent);
+  put(`Fundo (parte interna): ${dm.a} × ${dm.b} × ${dm.d} mm, para ${total} cartas de ${L.w} × ${L.h} mm${sleeves ? " com capinhas" : ""}.`, 10.5, F.reg, INK, 0, 2);
+  put(`Tampa (parte interna): ${lidA} × ${lidB} × ${lidD} mm. Ela cobre o fundo com uma pequena folga.`, 10.5, F.reg, INK, 0, 10);
+  put("Material", 13, F.bold, accent);
+  put("Cartolina ou papel cartão de 200 a 250 g. Imprima em tamanho real (100%), sem ajustar à página. Teste primeiro em papel comum para conferir se o baralho cabe.", 10.5, F.reg, INK, 0, 10);
+  put("Como montar", 13, F.bold, accent);
+  ["Recorte pelo contorno contínuo (linha preta).",
+   "Marque as linhas tracejadas com régua e uma caneta sem tinta (vinco) e dobre para dentro.",
+   "Passe cola nas abas cinzas (COLAR) e prenda-as por dentro das paredes vizinhas, nos quatro cantos.",
+   "Monte a tampa do mesmo jeito. Ela deve encaixar por cima do fundo.",
+   "Se ficar apertado, gere o molde de novo marcando a opção de capinhas no site."]
+    .forEach((s, i) => put(`${i + 1}. ${s}`, 10.5, F.reg, INK, 12, 2));
+  y -= 8;
+  put("Uso pessoal e não comercial. Este molde não pode ser vendido nem usado para fins lucrativos.", 9, F.bold, accent);
+
+  // páginas 2 e 3: moldes
+  const p2 = pdf.addPage([PW, PH]);
+  const n1 = net(p2, dm.a, dm.b, dm.d, (paper.w - (2 * dm.d + dm.a)) / 2, 22, "Fundo", false);
+  p2.drawText(safe(F.bold, "FUNDO DA CAIXA"), { x: mx, y: PH - 12 * MM, size: 9, font: F.bold, color: GRAY });
+  const p3 = pdf.addPage([PW, PH]);
+  net(p3, lidA, lidB, lidD, (paper.w - (2 * lidD + lidA)) / 2, 22, "Tampa", true);
+  p3.drawText(safe(F.bold, "TAMPA DA CAIXA"), { x: mx, y: PH - 12 * MM, size: 9, font: F.bold, color: GRAY });
+  if (n1.w > paper.w - 10 || n1.h > paper.h - 30) {
+    p2.drawText("Atenção: o molde é maior que a folha. Use papel maior ou menos cartas.", { x: mx, y: 12 * MM, size: 9, font: F.bold, color: accent });
+  }
+  const all = pdf.getPages();
+  all.forEach((pg, i) => {
+    const foot = `Jogo Sob Medida · uso pessoal, não comercial · pág. ${i + 1}/${all.length}`;
+    pg.drawText(foot, { x: (PW - F.reg.widthOfTextAtSize(foot, 7)) / 2, y: 6 * MM, size: 7, font: F.reg, color: GRAY });
+  });
+  return pdf.save();
+}
+
+
+/* ============================ UX extra ============================ */
+function setStep(n) {
+  document.querySelectorAll(".step").forEach((e, i) => { e.dataset.state = i + 1 < n ? "done" : i + 1 === n ? "on" : "todo"; });
+}
+function newGame() {
+  game = null; $("result").hidden = true; $("result").replaceChildren(); setStep(1);
+  $("inputCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+setStep(1);
+
+// exemplos clicáveis
+document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => {
+  setMode("text"); $("desc").value = b.dataset.example; $("desc").focus();
+  $("inputCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}));
+// atalhos de quantidade
+document.querySelectorAll("[data-count]").forEach((b) => b.addEventListener("click", () => {
+  $("cntMode").value = "fixed"; $("cnt").value = b.dataset.count; updateCnt();
+}));
+// leque de cartas do topo
+const fan = $("fan");
+[["Bebê chorando", "Sons irritantes", 0, "-12deg"], ["Trovão", "Natureza", 1, "-4deg"], ["Alarme", "Sons irritantes", 2, "4deg"], ["Buzina", "Cidade", 3, "12deg"]].forEach(([t, g, i, rot]) => {
+  const c = PALETTE[i];
+  fan.append(el("div", { class: "pc fancard", style: `--c:${c};--r:${rot}` },
+    el("div", { class: "band" }, shapeSvg(KINDS[i], 8, "#fff"), el("span", { style: "margin-left:4px" }, g)),
+    el("div", { class: "mid" }, el("div", { class: "ttl", style: "font-size:13px" }, t))));
+});
+</script>
+</body>
+</html>
